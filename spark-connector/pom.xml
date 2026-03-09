@@ -21,8 +21,8 @@
     <properties>
         <arrow.version>4.0.0</arrow.version>
         <odps.version>0.48.0</odps.version>
-        <odps.sdk.version>0.57.2-public</odps.sdk.version>
-        <odps.sdk.table.version>0.57.2-public</odps.sdk.table.version>
+        <odps.sdk.version>0.55.1-public</odps.sdk.version>
+        <odps.sdk.table.version>0.55.1-public</odps.sdk.table.version>
         <spark.version>3.2.4</spark.version>
         <project.version>${spark.version}-odps${odps.version}</project.version>
         <scala.version>2.12.10</scala.version>

@@ -315,6 +315,8 @@ class SQLQuerySuite extends AnyFunSuite with Logging {
   }
 
   test("dynamicPartitionLimit - write to partitioned table with custom limit") {
+    sparkSession.conf.set("spark.sql.catalog.odps.dynamicPartitionLimit", "1000")
+
     val tableName = "test_dynamic_partition_limit"
     sparkSession.sql(s"DROP TABLE IF EXISTS $tableName")
     sparkSession.sql(s"CREATE TABLE $tableName(name STRING, num BIGINT) PARTITIONED BY (p1 STRING)")
@@ -330,6 +332,8 @@ class SQLQuerySuite extends AnyFunSuite with Logging {
     assert(data(1).getString(0) == "sh")
     assert(data(1).getLong(1) == 200)
     assert(data(1).getString(2) == "b")
+
+    sparkSession.conf.unset("spark.sql.catalog.odps.dynamicPartitionLimit")
   }
 
   test("enableUniqueMapKey - read map with duplicate keys") {

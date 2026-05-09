@@ -104,6 +104,8 @@ class OdpsOptions(val parameters: CaseInsensitiveMap[String]) extends Serializab
   val asyncReadWaitTime = parameters.getOrElse(ODPS_ASYNC_WAIT_TIME, "60").toLong * 1000L
 
   val enhanceWriteCheck = parameters.getOrElse(ODPS_ENHANCE_WRITE_CHECK, "true").toBoolean
+
+  val dynamicPartitionLimit = parameters.getOrElse(ODPS_DYNAMIC_PARTITION_LIMIT, "512").toInt
 }
 
 object OdpsOptions {
@@ -153,4 +155,6 @@ object OdpsOptions {
   val ODPS_ASYNC_WAIT_TIME = newOption("asyncWaitTime")
 
   val ODPS_ENHANCE_WRITE_CHECK = newOption("enhanceWriteCheck")
+
+  val ODPS_DYNAMIC_PARTITION_LIMIT = newOption("dynamicPartitionLimit")
 }

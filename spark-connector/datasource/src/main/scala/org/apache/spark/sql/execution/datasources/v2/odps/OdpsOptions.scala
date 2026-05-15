@@ -106,6 +106,8 @@ class OdpsOptions(val parameters: CaseInsensitiveMap[String]) extends Serializab
   val enhanceWriteCheck = parameters.getOrElse(ODPS_ENHANCE_WRITE_CHECK, "true").toBoolean
 
   val dynamicPartitionLimit = parameters.getOrElse(ODPS_DYNAMIC_PARTITION_LIMIT, "512").toInt
+
+  val enableUniqueMapKey = parameters.getOrElse(ODPS_ENABLE_UNIQUE_MAP_KEY, "false").toBoolean
 }
 
 object OdpsOptions {
@@ -157,4 +159,6 @@ object OdpsOptions {
   val ODPS_ENHANCE_WRITE_CHECK = newOption("enhanceWriteCheck")
 
   val ODPS_DYNAMIC_PARTITION_LIMIT = newOption("dynamicPartitionLimit")
+
+  val ODPS_ENABLE_UNIQUE_MAP_KEY = newOption("enableUniqueMapKey")
 }

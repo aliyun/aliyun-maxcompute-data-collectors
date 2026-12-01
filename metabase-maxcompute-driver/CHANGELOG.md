@@ -4,6 +4,22 @@ All notable changes to the MaxCompute Metabase Driver are recorded here.
 
 ## [Unreleased]
 
+- Fourth pass of the range-sweep coverage check, and the refresh rule for those rows
+  changed. 0.58 had moved again, to 0.58.43 (published 2026-11-29T21:21:52Z): the
+  cell was re-run on the same published bytes - rc=0, image digest `cdf4e9ac...`,
+  started 14:28:45 finished 14:29:42 +08:00 on 2026-12-01 - and 0.58.42 is marked
+  superseded. Eleven minors including the in-window 0.63.22 are unchanged; out of
+  window 0.64 is 0.64.9 and 0.65 is 0.65.7, noted only, no boundary change. The
+  drift is now measured two ways (the 300-release enumeration plus the repository's
+  own `releases/latest` summary, `v0.65.7` / 2026-11-29T21:22:19Z, same instant).
+  Two things besides the number: the 11-21 entry's list of that minor's shipped
+  patches is marked dated (the release list now also holds `v0.58.43`; `v0.58.36`
+  and `v0.58.41` are still absent), and from this pass only the **in-window** minor
+  is re-verified each look - out-of-window rows keep their `tested_at` and are
+  re-pulled only if the wide pre-policy range survives the pending window decision.
+  That is a scope statement about what the matrix promises, not a claim that no
+  newer patch exists: 0.58.43 is the counter-example, recorded because measured.
+
 - Third pass of that coverage claim; one minor had moved again: 0.58.42, published
   2026-11-18T20:10:18Z, load-smoked on the same published bytes (digest
   `7d1c8ca1...`, pass, started 23:41:11 finished 23:44:07 +08:00 on 2026-11-21) and
@@ -18,7 +34,7 @@ All notable changes to the MaxCompute Metabase Driver are recorded here.
   `docker manifest inspect` fails for every tag tried from this host, including
   tags already pulled.
 
-
+- Re-check the range sweep's "latest published patch of every minor" claim against
   upstream and refresh the one row that had drifted: 0.58.36-0.58.40 shipped
   2026-10-27 and 2026-11-13, so 0.58.40 is now load-smoked on the same published
   bytes (image digest `adc6b30f...`, pass, 2026-11-15). The other twelve minors

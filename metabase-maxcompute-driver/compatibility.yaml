@@ -304,6 +304,12 @@ releases:
             image_digest: sha256:7d1c8ca1c7a67e92ae9039de71e96857d2c35985b8eff2fe584379a51ce8ba34
             tested_at: "2026-11-21"
             result: pass
+            superseded_by: 0.58.43
+          - version: 0.58.43
+            release_image: metabase/metabase:v0.58.43
+            image_digest: sha256:cdf4e9ac8eb3381d6d787ab69cd69dcc5b83855df383a6b6b7d82fcae5c3d7fd
+            tested_at: "2026-12-01"
+            result: pass
             role: current-latest-patch-of-0.58-minor
         coverage_refresh: >-
           That sweep ran on 2026-10-06, and the coverage line above is a claim
@@ -338,6 +344,35 @@ releases:
           the public tag index returned no parseable JSON. The evidence is the
           pull each cell performs - the 0.58.42 row is that evidence by digest -
           plus the release list for "newest patch".
+          Fourth pass 2026-12-01 14:28 +08:00, measured two independent ways: the
+          300-release enumeration (window 2024-10-10T15:12:22Z to
+          2026-11-29T21:22:19Z, newest stable patch per minor) and the repository's
+          own summary field `releases/latest` = v0.65.7, published_at
+          2026-11-29T21:22:19Z - the same instant as the enumeration's newest entry,
+          so "nothing newer was missed" no longer rests on my own filtering. One
+          minor had moved again: 0.58, to 0.58.43 (published 2026-11-29T21:21:52Z),
+          so the 0.58.43 row above replaces 0.58.42, which is marked superseded. The
+          other twelve were compared, not assumed, and are unchanged, including the
+          in-window 0.63.22. Out of window 0.64 is now 0.64.9 and 0.65 is 0.65.7;
+          noted only - no boundary and no `max_exclusive` change.
+          Correction to the third-pass sentence above, kept visible: it listed that
+          minor's shipped patches as ".35, .37, .38, .39, .40 and .42". That was
+          accurate at its read time; re-enumerated 2026-12-01 14:35 +08:00 the
+          300-release window holds 33 v0.58.N releases, newest v0.58.43, and
+          v0.58.36 and v0.58.41 are still absent from the release list.
+          Refresh rule going forward, stated instead of quietly dropped: across four
+          passes this out-of-window minor has drifted three times (2026-11-15,
+          2026-11-21, 2026-12-01), and each pass costs roughly a gigabyte of image
+          plus a round of edits on this carrier - for a row that sits outside the
+          window proposed for 0.1.1 and is, by this repository's own policy
+          (`policy.backport_to_non_current_minors: false`), an observation rather
+          than a commitment. So from this pass on: the in-window minor (0.63) keeps a
+          present-tense obligation and is re-verified on every look, while
+          out-of-window rows keep the `tested_at` they carry and are re-pulled only
+          if the wide pre-policy range `>=0.51.14, <0.64.0` survives the window
+          decision still pending on that range. This is a statement about what the
+          matrix promises, not a claim that no newer patch exists - 0.58.43 is the
+          counter-example, recorded precisely because it was measured.
         note: >-
           Plugin load only, on the published bytes. Per the supported-window
           policy these out-of-window minors are observations, not commitments.

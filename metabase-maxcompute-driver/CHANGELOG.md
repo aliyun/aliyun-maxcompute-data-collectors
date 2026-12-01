@@ -8,7 +8,8 @@ All notable changes to the MaxCompute Metabase Driver are recorded here.
   changed. 0.58 had moved again, to 0.58.43 (published 2026-11-29T21:21:52Z): the
   cell was re-run on the same published bytes - rc=0, image digest `cdf4e9ac...`,
   started 14:28:45 finished 14:29:42 +08:00 on 2026-12-01 - and 0.58.42 is marked
-  superseded. Eleven minors including the in-window 0.63.22 are unchanged; out of
+  superseded. Twelve minors including the in-window 0.63.22 are unchanged (thirteen
+  are tracked and one moved; an earlier version of this line said eleven); out of
   window 0.64 is 0.64.9 and 0.65 is 0.65.7, noted only, no boundary change. The
   drift is now measured two ways (the 300-release enumeration plus the repository's
   own `releases/latest` summary, `v0.65.7` / 2026-11-29T21:22:19Z, same instant).

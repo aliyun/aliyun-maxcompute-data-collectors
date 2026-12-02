@@ -98,7 +98,6 @@ class OdpsTableDataWriterSuite extends AnyFunSuite with BeforeAndAfterEach {
       attemptNumber = 0,
       taskMemoryManager = null,
       localProperties = null,
-      metricsSystem = null,
-      cpus = 1)
+      metricsSystem = null)
   }
 }

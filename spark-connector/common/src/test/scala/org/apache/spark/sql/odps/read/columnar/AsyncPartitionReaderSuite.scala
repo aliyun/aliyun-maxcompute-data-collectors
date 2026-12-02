@@ -9,7 +9,7 @@ import org.apache.arrow.vector.VectorSchemaRoot
 import org.apache.spark.TaskContext
 import org.apache.spark.executor.TaskMetrics
 import org.apache.spark.sql.odps.OdpsScanPartition
-import org.apache.spark.sql.vectorized.ColumnarBatch
+import org.apache.spark.sql.vectorized.{ColumnarBatch, ColumnVector}
 import org.mockito.ArgumentMatchers._
 import org.mockito.Mockito._
 
@@ -267,11 +267,12 @@ class AsyncPartitionReaderSuite extends BaseColumnarReaderSuite {
     // columnarBatch should not be closed
     val columnarBatch = reader.getClass.getDeclaredField("columnarBatch")
     columnarBatch.setAccessible(true)
-    val batch = spy(columnarBatch.get(reader).asInstanceOf[ColumnarBatch])
+    val column = mock(classOf[ColumnVector])
+    val batch = new ColumnarBatch(Array(column))
     columnarBatch.set(reader, batch)
     reader.close()
     Thread.sleep(100)
-    verify(batch, times(0)).close()
+    verify(column, times(0)).close()
   }
 
   test("AsyncPartitionReader close() should not be called in non-reuseBatch mode as expected") {
@@ -295,12 +296,13 @@ class AsyncPartitionReaderSuite extends BaseColumnarReaderSuite {
     verify(mockSplitReader).close()
     val columnarBatch = reader.getClass.getDeclaredField("columnarBatch")
     columnarBatch.setAccessible(true)
-    val batch = spy(columnarBatch.get(reader).asInstanceOf[ColumnarBatch])
+    val column = mock(classOf[ColumnVector])
+    val batch = new ColumnarBatch(Array(column))
     columnarBatch.set(reader, batch)
-    verify(batch, times(0)).close()
+    verify(column, times(0)).close()
     reader.close()
     Thread.sleep(100)
-    verify(batch, times(1)).close()
+    verify(column, times(1)).close()
   }
 
   test("AsyncPartitionReader handles exception in AsyncSingleReaderTask createReader") {
@@ -544,7 +546,8 @@ class AsyncPartitionReaderSuite extends BaseColumnarReaderSuite {
     // Create reader
     var reader: AsyncPartitionReader = null
     var originalReader: AsyncPartitionReader = null
-    val mockBatch = mock(classOf[ColumnarBatch])
+    val mockColumn = mock(classOf[ColumnVector])
+    val mockBatch = new ColumnarBatch(Array(mockColumn))
     val readerThread = new Thread(() => {
       try {
         val mockTaskContext = mock(classOf[TaskContext])
@@ -568,7 +571,7 @@ class AsyncPartitionReaderSuite extends BaseColumnarReaderSuite {
     Thread.sleep(500)
     verify(reader).close()
     verify(mockSplitReader).close()
-    verify(mockBatch, times(0)).close()
+    verify(mockColumn, times(0)).close()
   }
 
   test("AsyncPartitionReader handles kill action in non-reuseBatch mode") {
@@ -584,7 +587,8 @@ class AsyncPartitionReaderSuite extends BaseColumnarReaderSuite {
     // Create reader
     var reader: AsyncPartitionReader = null
     var originalReader: AsyncPartitionReader = null
-    val mockBatch = mock(classOf[ColumnarBatch])
+    val mockColumn = mock(classOf[ColumnVector])
+    val mockBatch = new ColumnarBatch(Array(mockColumn))
     val readerThread = new Thread(() => {
       try {
         val mockTaskContext = mock(classOf[TaskContext])
@@ -608,6 +612,6 @@ class AsyncPartitionReaderSuite extends BaseColumnarReaderSuite {
     Thread.sleep(500)
     verify(reader).close()
     verify(mockSplitReader).close()
-    verify(mockBatch).close()
+    verify(mockColumn).close()
   }
 }

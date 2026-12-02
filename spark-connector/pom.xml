@@ -19,7 +19,7 @@
 
     <packaging>pom</packaging>
     <properties>
-        <arrow.version>4.0.0</arrow.version>
+        <arrow.version>16.0.0</arrow.version>
         <odps.version>0.48.0</odps.version>
         <odps.sdk.version>0.61.2-public</odps.sdk.version>
         <odps.sdk.table.version>0.61.2-public</odps.sdk.table.version>

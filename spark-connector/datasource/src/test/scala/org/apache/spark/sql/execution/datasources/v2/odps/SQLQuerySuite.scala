@@ -279,7 +279,7 @@ class SQLQuerySuite extends AnyFunSuite with Logging {
       maxBlocks = 1000
     )
 
-    val context = new TaskContextImpl(0, 0, 0, 0, 0, null, null, null, cpus = 1)
+    val context = new TaskContextImpl(0, 0, 0, 0, 0, null, null, null)
     TaskContext.setTaskContext(context)
 
     try {
@@ -331,68 +331,6 @@ class SQLQuerySuite extends AnyFunSuite with Logging {
     assert(data(1).getString(0) == "sh")
     assert(data(1).getLong(1) == 200)
     assert(data(1).getString(2) == "b")
-  }
-
-  test("enableUniqueMapKey - read map with duplicate keys") {
-    val tableName = "test_unique_map_key"
-    sparkSession.sql(s"DROP TABLE IF EXISTS $tableName")
-    sparkSession.sql(s"CREATE TABLE $tableName(id BIGINT, value MAP<STRING, STRING>)")
-
-    val recordCount = 100
-    val mapValueCount = 10
-    uploadMapData(tableName, recordCount, mapValueCount)
-
-    val dfTrue = sparkSession.table(tableName)
-      .selectExpr("id", "map_entries(value) as entries")
-      .orderBy("id")
-    val resultTrue = dfTrue.collect()
-    assert(resultTrue.length == recordCount)
-
-    // read with enableUniqueMapKey=true
-    for (i <- 0 until recordCount) {
-      assert(resultTrue(i).getLong(0) == i)
-      val map = resultTrue(i).getSeq[org.apache.spark.sql.Row](1)
-      assert(map.size == 1)
-    }
-  }
-
-  private def uploadMapData(tableName: String, recordCount: Int, mapValueCount: Int): Unit = {
-    import com.aliyun.odps.table.TableIdentifier
-    import com.aliyun.odps.table.write.{TableWriteSessionBuilder, WriterAttemptId}
-    import com.aliyun.odps.table.configuration.WriterOptions
-    import org.apache.arrow.vector.{BigIntVector, VectorSchemaRoot}
-    import org.apache.arrow.vector.complex.MapVector
-    import org.apache.arrow.vector.complex.impl.{BigIntWriterImpl, UnionMapWriter}
-
-    val settings = OdpsClient.get.getEnvironmentSettings
-    val sink = new TableWriteSessionBuilder()
-      .identifier(TableIdentifier.of(project, "default", tableName))
-      .withSettings(settings)
-      .overwrite(true)
-      .buildBatchWriteSession()
-    val writer = sink.createArrowWriter(0,
-      WriterAttemptId.of(0),
-      WriterOptions.newBuilder().withSettings(settings).build())
-    val root = writer.newElement()
-    val intWriter = new BigIntWriterImpl(root.getFieldVectors().get(0).asInstanceOf[BigIntVector])
-    val mapWriter = new UnionMapWriter(root.getFieldVectors().get(1).asInstanceOf[MapVector])
-    for (i <- 0 until recordCount) {
-      intWriter.setPosition(i)
-      intWriter.writeBigInt(i)
-      mapWriter.startMap()
-      for (j <- 0 until mapValueCount) {
-        mapWriter.startEntry()
-        mapWriter.key().varChar().writeVarChar("key" + i)
-        mapWriter.value().varChar().writeVarChar("value" + j)
-        mapWriter.endEntry()
-      }
-      mapWriter.endMap()
-    }
-    root.setRowCount(recordCount)
-    writer.write(root)
-    writer.close()
-    val message = writer.commit()
-    sink.commit(Array(message))
   }
 
   test("enableUniqueMapKey - read map with duplicate keys") {
@@ -528,30 +466,6 @@ class SQLQuerySuite extends AnyFunSuite with Logging {
     writer.close()
     val message = writer.commit()
     sink.commit(Array(message))
-  }
-
-  test("enableDictionaryEncoding") {
-    sparkSession.conf.set("spark.sql.catalog.odps.enableDictionaryEncodingReader", true)
-
-    val tableName = "testDictionaryEncoding"
-    val count = 1000
-    uploadDictionaryData(tableName, count)
-    val result = sparkSession.sql(s"select * from $tableName").collect()
-    assert(result.length == count)
-
-    for (i <- result.indices) {
-      val row = result(i)
-      val firstCol = row.getString(0)
-      val secondCol = row.getString(1)
-
-      if (i % 2 == 0) {
-        assert(firstCol == "Beijing")
-      } else {
-        assert(firstCol == "Shanghai")
-      }
-
-      assert(secondCol == "Cat_" + (i % 10))
-    }
   }
 
   private def createTable(taleName: String, tableSchema: TableSchema): Unit = {

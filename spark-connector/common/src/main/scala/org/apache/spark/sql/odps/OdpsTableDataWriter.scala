@@ -24,6 +24,7 @@ import com.aliyun.odps.data.ArrayRecord
 import com.aliyun.odps.table.configuration.{CompressionCodec, WriterOptions}
 import com.aliyun.odps.table.metrics.MetricNames
 import com.aliyun.odps.table.metrics.count.{BytesCount, RecordCount}
+import com.aliyun.odps.table.utils.ConfigConstants.DEFAULT_UPLOAD_BUFFER_SIZE
 import com.aliyun.odps.table.write.{BatchWriter, TableBatchWriteSession, WriterAttemptId, WriterCommitMessage => OdpsWriterCommitMessage}
 import org.apache.arrow.vector.VectorSchemaRoot
 import org.apache.spark.TaskContext
@@ -253,6 +254,7 @@ class SingleDirectoryArrowWriter(description: WriteJobDescription,
         .withBufferedRowCount(description.writeBatchSize.asInstanceOf[Int])
         .withSettings(settings)
         .withCompressionCodec(codec)
+        .withUploadBufferSize(description.uploadBufferSize)
         .withChunkSize(chunkSize)
         .withMaxBlockNumber(description.maxBlocks)
         .build())
@@ -456,7 +458,8 @@ class WriteJobDescription(
                            val chunkSize: Int,
                            val maxRetries: Int,
                            val maxSleepIntervalMs: Int,
-                           val maxBlocks: Int)
+                           val maxBlocks: Int,
+                           val uploadBufferSize: Int = DEFAULT_UPLOAD_BUFFER_SIZE)
   extends Serializable {
 
   assert(AttributeSet(allColumns) == AttributeSet(partitionColumns ++ dataColumns),

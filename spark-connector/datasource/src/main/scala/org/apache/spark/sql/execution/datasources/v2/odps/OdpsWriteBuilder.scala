@@ -246,11 +246,12 @@ case class OdpsWriteBuilder(
       timeZoneId = sparkSession.sessionState.conf.sessionLocalTimeZone,
       supportArrowWriter = supportArrowWriter,
       enableArrowExtension = odpsOptions.enableArrowExtension,
-      compressionCodec = odpsOptions.odpsTableCompressionCodec,
+      compressionCodec = odpsOptions.odpsTableWriterCompressionCodec,
       chunkSize = odpsOptions.writerChunkSize,
       maxRetries = odpsOptions.writerMaxRetires,
       maxSleepIntervalMs = odpsOptions.maxRetrySleepIntervalMs,
-      maxBlocks = odpsOptions.writerMaxBlocks
+      maxBlocks = odpsOptions.writerMaxBlocks,
+      uploadBufferSize = odpsOptions.writerUploadBufferSize
     )
   }
 

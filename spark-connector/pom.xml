@@ -21,8 +21,16 @@
     <packaging>pom</packaging>
     <properties>
         <arrow.version>16.0.0</arrow.version>
-        <odps.sdk.version>0.61.2-public</odps.sdk.version>
-        <odps.sdk.table.version>0.61.2-public</odps.sdk.table.version>
+        <odps.sdk.version>0.62.0-public</odps.sdk.version>
+        <odps.sdk.table.version>0.62.0-public</odps.sdk.table.version>
+        <!-- Must match the javacpp version pulled in by org.bytedeco:lz4 from
+             odps-arrow-helper (1.9.4-1.5.8), otherwise the classified jars and the
+             preset classes disagree. -->
+        <javacpp.version>1.5.8</javacpp.version>
+        <!-- Version pinned by the ODPS SDK parent pom. Older gson (e.g. 2.2.4 reaching us
+             through hadoop) keeps JsonElement.deepCopy() package-private and the storage v2
+             session serialization fails with IllegalAccessError. -->
+        <gson.version>2.13.2</gson.version>
         <spark.version>3.3.1</spark.version>
         <scala.version>2.12.10</scala.version>
         <scala.binary.version>2.12</scala.binary.version>
@@ -42,6 +50,16 @@
                 <groupId>com.aliyun.odps</groupId>
                 <artifactId>odps-sdk-table-api</artifactId>
                 <version>${odps.sdk.table.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.aliyun.odps</groupId>
+                <artifactId>odps-arrow-helper</artifactId>
+                <version>${odps.sdk.table.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.code.gson</groupId>
+                <artifactId>gson</artifactId>
+                <version>${gson.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>
@@ -92,6 +110,8 @@
                                     <include>javax.mail:mail</include>
                                     <include>xpp3:xpp3</include>
                                     <include>org.lz4:lz4-pure-java</include>
+                                    <include>at.yawk.lz4:lz4-java</include>
+                                    <include>com.github.luben:zstd-jni</include>
                                     <include>net.sourceforge.javacsv:javacsv</include>
                                     <!-- for odps sdk table api transport -->
                                     <include>com.squareup.okhttp3:*</include>
@@ -102,6 +122,16 @@
                                     <include>com.google.flatbuffers:*</include>
                                     <include>io.netty:netty-buffer</include>
                                     <include>io.netty:netty-common</include>
+                                    <!-- for Storage API V2 native LZ4F codec used by odps-arrow-helper:
+                                         base jars hold the Java classes and the platform-classified
+                                         jars the jnijavacpp/jnilz4 native libraries (linux-x86_64,
+                                         macosx-x86_64, macosx-arm64) -->
+                                    <include>org.bytedeco:*</include>
+                                    <!-- Storage v2 session serialization needs a gson whose
+                                         JsonElement.deepCopy() is public (>= 2.8.5 for the bytecode,
+                                         SDK parent pins 2.13.2); every Spark distribution ships
+                                         2.2.4, so bundle our own copy. -->
+                                    <include>com.google.code.gson:gson</include>
                                 </includes>
                             </artifactSet>
                             <relocations>
@@ -127,6 +157,10 @@
                                     <shadedPattern>spark.odps.runtime.okio</shadedPattern>
                                 </relocation>
                                 <relocation>
+                                    <pattern>com.google.gson</pattern>
+                                    <shadedPattern>spark.odps.runtime.com.google.gson</shadedPattern>
+                                </relocation>
+                                <relocation>
                                     <pattern>kotlin</pattern>
                                     <shadedPattern>spark.odps.runtime.kotlin</shadedPattern>
                                 </relocation>
@@ -138,10 +172,14 @@
                                         <exclude>META-INF/*.SF</exclude>
                                         <exclude>META-INF/*.DSA</exclude>
                                         <exclude>META-INF/*.RSA</exclude>
+                                        <!-- per-platform javacpp.properties must survive per jar;
+                                             appending them would leave one OS's platform entry -->
+                                        <exclude>javacpp.properties</exclude>
                                     </excludes>
                                 </filter>
                             </filters>
                             <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
                                 <transformer
                                         implementation="org.apache.maven.plugins.shade.resource.AppendingTransformer">
                                     <resource>reference.conf</resource>

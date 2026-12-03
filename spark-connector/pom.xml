@@ -109,9 +109,11 @@
                                     <include>org.aspectj:aspectjrt</include>
                                     <include>javax.mail:mail</include>
                                     <include>xpp3:xpp3</include>
-                                    <include>org.lz4:lz4-pure-java</include>
-                                    <include>at.yawk.lz4:lz4-java</include>
-                                    <include>com.github.luben:zstd-jni</include>
+                                    <!-- lz4-java and zstd-jni stay on the Spark runtime classpath:
+                                         both register their natives under fixed JNI symbol names
+                                         (Java_net_jpountz_*, no JNI_OnLoad), so they cannot be
+                                         relocated, and bundling a second copy only races the
+                                         distribution's own jars for the same package names. -->
                                     <include>net.sourceforge.javacsv:javacsv</include>
                                     <!-- for odps sdk table api transport -->
                                     <include>com.squareup.okhttp3:*</include>

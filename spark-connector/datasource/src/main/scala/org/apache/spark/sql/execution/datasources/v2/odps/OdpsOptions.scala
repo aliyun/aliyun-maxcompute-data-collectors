@@ -20,6 +20,8 @@ package org.apache.spark.sql.execution.datasources.v2.odps
 
 import java.util.Locale
 
+import com.aliyun.odps.table.utils.ConfigConstants.DEFAULT_UPLOAD_BUFFER_SIZE
+
 import org.apache.spark.internal.Logging
 import org.apache.spark.sql.catalyst.util.CaseInsensitiveMap
 
@@ -66,6 +68,9 @@ class OdpsOptions(val parameters: CaseInsensitiveMap[String]) extends Serializab
 
   val splitParallelism = parameters.getOrElse(ODPS_SPLIT_PARALLELISM, "-1").toInt
 
+  require(tableReadProvider != STORAGE_V2_TABLE_PROVIDER || splitParallelism <= 0,
+    "Storage API v2 does not support splitParallelism; use splitSizeInMB or tableReadProvider=v1")
+
   val splitSizeInMB = parameters.getOrElse(ODPS_SPLIT_SIZE_IN_MB, "256").toInt
 
   val splitReaderNum = parameters.getOrElse(ODPS_SPLIT_READER_NUM, "1").toInt
@@ -78,7 +83,14 @@ class OdpsOptions(val parameters: CaseInsensitiveMap[String]) extends Serializab
 
   val enableExternalTable =  parameters.getOrElse(ODPS_ENABLE_EXTERNAL_TABLE, "false").toBoolean
 
-  val odpsTableCompressionCodec = parameters.getOrElse(ODPS_TABLE_COMPRESSION_CODEC, "zstd")
+  private val defaultCompressionCodec =
+    parameters.getOrElse(ODPS_TABLE_COMPRESSION_CODEC, "zstd")
+
+  val odpsTableReaderCompressionCodec =
+    parameters.getOrElse(ODPS_TABLE_READER_COMPRESSION_CODEC, defaultCompressionCodec)
+
+  val odpsTableWriterCompressionCodec =
+    parameters.getOrElse(ODPS_TABLE_WRITER_COMPRESSION_CODEC, defaultCompressionCodec)
 
   val enableNamespaceSchema =  parameters.getOrElse(ODPS_NAMESPACE_SCHEMA_TABLE, "false").toBoolean
 
@@ -86,6 +98,11 @@ class OdpsOptions(val parameters: CaseInsensitiveMap[String]) extends Serializab
 
   // 4 * 1024 * 1024
   val writerChunkSize = parameters.getOrElse(ODPS_WRITER_CHUNK_SIZE, "4194304").toInt
+
+  // V2 output aggregation in bytes; zero keeps unbuffered uploads for comparison.
+  val writerUploadBufferSize =
+    parameters.getOrElse(ODPS_WRITER_UPLOAD_BUFFER_SIZE, DEFAULT_UPLOAD_BUFFER_SIZE.toString).toInt
+  require(writerUploadBufferSize >= 0, "writerUploadBufferSize must not be negative")
 
   val writerMaxRetires =  parameters.getOrElse(ODPS_WRITER_MAX_RETRIES, "10").toInt
 
@@ -124,6 +141,7 @@ object OdpsOptions {
 
   val TUNNEL_TABLE_PROVIDER = "tunnel"
   val MAX_STORAGE_TABLE_PROVIDER = "v1"
+  val STORAGE_V2_TABLE_PROVIDER = "v2"
   val ODPS_TABLE_READ_PROVIDER = newOption("tableReadProvider")
   val ODPS_TABLE_WRITE_PROVIDER = newOption("tableWriteProvider")
   val ODPS_META_CACHE_SIZE = newOption("metaCacheSize")
@@ -143,10 +161,13 @@ object OdpsOptions {
   val ODPS_ENABLE_EXTERNAL_PROJECT = newOption("enableExternalProject")
   val ODPS_ENABLE_EXTERNAL_TABLE = newOption("enableExternalTable")
   val ODPS_TABLE_COMPRESSION_CODEC = newOption("tableCompressionCodec")
+  val ODPS_TABLE_READER_COMPRESSION_CODEC = newOption("tableReaderCompressionCodec")
+  val ODPS_TABLE_WRITER_COMPRESSION_CODEC = newOption("tableWriterCompressionCodec")
   val ODPS_NAMESPACE_SCHEMA_TABLE = newOption("enableNamespaceSchema")
   val ODPS_NAMESPACE_SCHEMA_DEFAULT = newOption("defaultSchema")
 
   val ODPS_WRITER_CHUNK_SIZE = newOption("writerChunkSize")
+  val ODPS_WRITER_UPLOAD_BUFFER_SIZE = newOption("writerUploadBufferSize")
   val ODPS_WRITER_MAX_RETRIES = newOption("writerMaxRetires")
   val ODPS_WRITER_MAX_RETRY_SLEEP_INTERVALS = newOption("writerRetrySleepIntervalMs")
   val ODPS_WRITER_MAX_BLOCKS = newOption("writerBlocks")

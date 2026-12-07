@@ -257,7 +257,7 @@ case class OdpsScan(
       catalog.odpsOptions.enableVectorizedReader,
       catalog.odpsOptions.columnarReaderBatchSize,
       catalog.odpsOptions.enableReuseBatch,
-      catalog.odpsOptions.odpsTableCompressionCodec,
+      catalog.odpsOptions.odpsTableReaderCompressionCodec,
       catalog.odpsOptions.asyncReadEnable,
       catalog.odpsOptions.asyncReadQueueSize,
       catalog.odpsOptions.asyncReadWaitTime

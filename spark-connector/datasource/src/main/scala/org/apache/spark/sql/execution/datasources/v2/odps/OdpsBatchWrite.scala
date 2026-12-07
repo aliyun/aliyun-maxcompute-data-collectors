@@ -19,21 +19,25 @@
 package org.apache.spark.sql.execution.datasources.v2.odps
 
 import com.aliyun.odps.table.write
-import com.aliyun.odps.table.write.TableBatchWriteSession
+import com.aliyun.odps.table.configuration.ArrowOptions
+import com.aliyun.odps.table.configuration.ArrowOptions.TimestampUnit
+import com.aliyun.odps.table.write.{TableWriteSessionBuilder, TableBatchWriteSession}
 import com.aliyun.odps.task.SQLTask
 import org.apache.spark.internal.Logging
 import org.apache.spark.sql.connector.catalog.Identifier
 import org.apache.spark.sql.connector.write.{BatchWrite, DataWriterFactory, PhysicalWriteInfo, WriterCommitMessage}
 import org.apache.spark.sql.execution.datasources.{WriteJobStatsTracker, WriteTaskStats}
-import org.apache.spark.sql.odps.{OdpsClient, OdpsWriterFactory, WriteJobDescription, WriteTaskResult}
+import org.apache.spark.sql.odps.{OdpsClient, OdpsUtils, OdpsWriterFactory, WriteJobDescription, WriteTaskResult}
 import org.apache.spark.util.Utils
 
 import scala.collection.JavaConverters._
 
+import org.apache.spark.sql.execution.datasources.v2.odps.OdpsOptions.TUNNEL_TABLE_PROVIDER
+
 class OdpsBatchWrite(
                       catalog: OdpsTableCatalog,
                       tableIdent: Identifier,
-                      batchSink: TableBatchWriteSession,
+                      var batchSink: TableBatchWriteSession,
                       description: WriteJobDescription,
                       overwrite: Boolean)
   extends BatchWrite
@@ -43,8 +47,29 @@ class OdpsBatchWrite(
     val results = messages.map(_.asInstanceOf[WriteTaskResult])
     val commitMessageList = results.map(_.commitMessage).reduceOption(_ ++ _).getOrElse(Seq.empty).asJava
     try {
+      val sessionBuilder = new TableWriteSessionBuilder()
+        .identifier(batchSink.getTableIdentifier)
+        .withSessionId(batchSink.getId)
+        .withSettings(OdpsClient.get.getEnvironmentSettings)
+
+      val provider = catalog.odpsOptions.tableWriteProvider
+      sessionBuilder.withSessionProvider(provider)
+      // Now reload session for bearer token ttl
       val (_, duration) = Utils.timeTakenMs {
-        batchSink.commit(commitMessageList.toArray(Array.empty[write.WriterCommitMessage]))
+        if (provider.equals(TUNNEL_TABLE_PROVIDER)) {
+          batchSink.commit(commitMessageList.toArray(Array.empty[write.WriterCommitMessage]))
+        } else if (provider == OdpsOptions.STORAGE_V2_TABLE_PROVIDER) {
+          // Keep the session that sent commit: cleanup must retain its uncertain-commit state.
+          batchSink = sessionBuilder.buildBatchWriteSession()
+          batchSink.commit(commitMessageList.toArray(Array.empty[write.WriterCommitMessage]))
+        } else {
+          OdpsUtils.retryOnSpecificError(3, Set("Unexpected end of file from server")) {
+            () => {
+              val reloadSession = sessionBuilder.buildBatchWriteSession
+              reloadSession.commit(commitMessageList.toArray(Array.empty[write.WriterCommitMessage]))
+            }
+          }
+        }
       }
       logInfo(s"Write Job $tableIdent committed. Elapsed time: $duration ms.")
       processStats(description.statsTrackers, results.map(_.stats), duration)

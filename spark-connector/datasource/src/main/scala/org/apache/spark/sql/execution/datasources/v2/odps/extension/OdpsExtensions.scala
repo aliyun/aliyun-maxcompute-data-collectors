@@ -18,7 +18,10 @@
 
 package org.apache.spark.sql.execution.datasources.v2.odps.extension
 
+import com.aliyun.odps.PartitionSpec
+
 import scala.collection.JavaConverters._
+import scala.collection.mutable
 import org.apache.spark.sql.{AnalysisException, Dataset, SparkSession, SparkSessionExtensions, Strategy}
 import org.apache.spark.sql.catalyst.analysis.ResolvedTable
 import org.apache.spark.sql.catalyst.plans.logical._
@@ -32,11 +35,14 @@ import org.apache.spark.sql.odps.catalyst.plans.physical.OdpsHashPartitioning
 
 import org.apache.spark.sql.execution.datasources.v2.DataSourceV2Relation
 import org.apache.spark.storage.StorageLevel
-import org.apache.spark.sql.util.{CaseInsensitiveStringMap, PartitioningUtils}
+import org.apache.spark.sql.util.{CaseInsensitiveStringMap, PartitioningUtils => CatalystPartitioningUtils}
+import org.apache.spark.sql.execution.datasources.PartitioningUtils
+import org.apache.spark.sql.types.StructType
 
 class OdpsExtensions extends (SparkSessionExtensions => Unit) {
 
   private val WRITE_ODPS_STATIC_PARTITION = "writeOdpsStaticPartition"
+  private val WRITE_ODPS_DYNAMIC_PARTITION = "writeOdpsDynamicPartitionColumns"
 
   class ResolveOdpsTable(session: SparkSession) extends Rule[LogicalPlan] with SQLConfHelper {
 
@@ -63,7 +69,7 @@ class OdpsExtensions extends (SparkSessionExtensions => Unit) {
       case i@InsertIntoStatement(r@DataSourceV2Relation(table: OdpsTable, _, _, _, _), _, _, _, _, _)
         if i.query.resolved =>
         if (i.partitionSpec.nonEmpty && !r.options.containsKey(WRITE_ODPS_STATIC_PARTITION)) {
-          val normalizedSpec = PartitioningUtils.normalizePartitionSpec(
+          val normalizedSpec = CatalystPartitioningUtils.normalizePartitionSpec(
             i.partitionSpec,
             table.partitionSchema,
             table.tableIdent.toString,
@@ -86,9 +92,42 @@ class OdpsExtensions extends (SparkSessionExtensions => Unit) {
 
     private val WRITE_ODPS_TABLE_RESOLVED = "writeOdpsTableResolved"
 
-    private def insertRepartition(query: LogicalPlan, table: OdpsTable): LogicalPlan = {
+    private def getDynamicPartition(
+        partitionSpecValue: String,
+        partitionSchema: StructType): (PartitionSpec, mutable.ArrayBuffer[String]) = {
+      var isDynamic = partitionSpecValue.isEmpty
+      val odpsStaticPartition = new PartitionSpec
+      val dynamicColumns = mutable.ArrayBuffer[String]()
+
+      if (partitionSpecValue.nonEmpty) {
+        val partitionSpec = partitionSpecValue.split(",")
+          .map(_.split("="))
+          .filter(_.length == 2)
+          .map(kv => kv(0) -> kv(1).replaceAll("'", "").replaceAll("\"", ""))
+          .toMap
+        val partitionColumnNames = partitionSchema.fields
+          .map(PartitioningUtils.getColName(_, caseSensitive = false))
+        partitionColumnNames.foreach { field =>
+          if (partitionSpec.contains(field) && partitionSpec(field).nonEmpty && !isDynamic) {
+            odpsStaticPartition.set(field, partitionSpec(field))
+          } else {
+            isDynamic = true
+            dynamicColumns += field
+          }
+        }
+      } else {
+        partitionSchema.fields.map(PartitioningUtils.getColName(_, caseSensitive = false))
+          .foreach(dynamicColumns += _)
+      }
+      (odpsStaticPartition, dynamicColumns)
+    }
+
+    private def insertRepartition(
+        query: LogicalPlan,
+        table: OdpsTable,
+        dynamicPartitionColumns: Int): LogicalPlan = {
       table.bucketSpec match {
-        case Some(OdpsBucketSpec(_, numBuckets, bucketColumnNames, sortColumns)) =>
+        case Some(OdpsBucketSpec("hash", numBuckets, bucketColumnNames, sortColumns)) =>
           val bucketAttributes = bucketColumnNames.map(name => {
             query.resolve(name :: Nil, sparkSession.sessionState.analyzer.resolver).getOrElse(
               throw new AnalysisException(
@@ -107,9 +146,9 @@ class OdpsExtensions extends (SparkSessionExtensions => Unit) {
             })
           })
           val shuffle = OdpsHashRepartition(bucketAttributes, numBuckets, query)
-          if (sortColumns.nonEmpty || table.partitionSchema.nonEmpty) {
-            val ordering = if (table.partitionSchema.nonEmpty) {
-              query.output.takeRight(table.partitionSchema.length).map(SortOrder(_, Ascending)) ++ bucketSortOrders
+          if (sortColumns.nonEmpty || dynamicPartitionColumns > 0) {
+            val ordering = if (dynamicPartitionColumns > 0) {
+              query.output.takeRight(dynamicPartitionColumns).map(SortOrder(_, Ascending)) ++ bucketSortOrders
             } else {
               bucketSortOrders
             }
@@ -127,24 +166,32 @@ class OdpsExtensions extends (SparkSessionExtensions => Unit) {
         case AppendData(
           r @ DataSourceV2Relation(table: OdpsTable, _ , _, _, options), query, writeOptions, isByName, write)
           if !writeOptions.contains(WRITE_ODPS_TABLE_RESOLVED) =>
-            val newQuery = insertRepartition(query, table)
-            var newOptions = writeOptions + Tuple2(WRITE_ODPS_TABLE_RESOLVED, "true")
-            if (table.partitionSchema.nonEmpty) {
-                newOptions = newOptions +
-                  Tuple2(WRITE_ODPS_STATIC_PARTITION, options.getOrDefault(WRITE_ODPS_STATIC_PARTITION, ""))
-            }
-            AppendData(r, newQuery, newOptions, isByName, write)
+          var newOptions = writeOptions + Tuple2(WRITE_ODPS_TABLE_RESOLVED, "true")
+          var dynamicPartitionColumnsNum = 0
+          if (table.partitionSchema.nonEmpty) {
+            val (staticPartitionSpec, dynamicPartitionColumns) = getDynamicPartition(
+              options.getOrDefault(WRITE_ODPS_STATIC_PARTITION, ""), table.partitionSchema)
+            dynamicPartitionColumnsNum = dynamicPartitionColumns.size
+            newOptions += WRITE_ODPS_STATIC_PARTITION -> staticPartitionSpec.toString(false, false)
+            newOptions += WRITE_ODPS_DYNAMIC_PARTITION -> dynamicPartitionColumns.mkString(",")
+          }
+          val newQuery = insertRepartition(query, table, dynamicPartitionColumnsNum)
+          AppendData(r, newQuery, newOptions, isByName, write)
 
         case OverwritePartitionsDynamic(
           r @ DataSourceV2Relation(table: OdpsTable, _, _, _, options), query, writeOptions, isByName, write)
           if !writeOptions.contains(WRITE_ODPS_TABLE_RESOLVED) =>
-            val newQuery = insertRepartition(query, table)
-            var newOptions = writeOptions + Tuple2(WRITE_ODPS_TABLE_RESOLVED, "true")
-            if (table.partitionSchema.nonEmpty) {
-              newOptions = newOptions +
-                Tuple2(WRITE_ODPS_STATIC_PARTITION, options.getOrDefault(WRITE_ODPS_STATIC_PARTITION, ""))
-            }
-            OverwritePartitionsDynamic(r, newQuery, newOptions, isByName, write)
+          var newOptions = writeOptions + Tuple2(WRITE_ODPS_TABLE_RESOLVED, "true")
+          var dynamicPartitionColumnsNum = 0
+          if (table.partitionSchema.nonEmpty) {
+            val (staticPartitionSpec, dynamicPartitionColumns) = getDynamicPartition(
+              options.getOrDefault(WRITE_ODPS_STATIC_PARTITION, ""), table.partitionSchema)
+            dynamicPartitionColumnsNum = dynamicPartitionColumns.size
+            newOptions += WRITE_ODPS_STATIC_PARTITION -> staticPartitionSpec.toString(false, false)
+            newOptions += WRITE_ODPS_DYNAMIC_PARTITION -> dynamicPartitionColumns.mkString(",")
+          }
+          val newQuery = insertRepartition(query, table, dynamicPartitionColumnsNum)
+          OverwritePartitionsDynamic(r, newQuery, newOptions, isByName, write)
       }
     }
   }
